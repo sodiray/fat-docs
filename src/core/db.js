@@ -4,7 +4,9 @@ import { mkdirSync } from 'fs';
 import { normalizeFilterPaths } from './filters.js';
 
 const SCHEMA_VERSION_KEY = 'schema_version';
-const DOCS_DB_SCHEMA_VERSION = 'fat-docs-0.1.0';
+// Independent of the package version. Only bump when tables, columns, or
+// indexes actually change — never for package releases without schema changes.
+const DOCS_DB_SCHEMA_VERSION = 'v1';
 const SCHEMA_MISMATCH_CODE = 'DOCS_DB_SCHEMA_MISMATCH';
 
 export function openDb(dbPath) {

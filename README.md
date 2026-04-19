@@ -31,9 +31,11 @@ npx fat-docs init
 
 Interactive setup walks you through:
 1. Installing the background service (first time only; subsequent projects reuse it)
-2. Writing the `.mcp.json` entry pointing at the service
-3. Appending a small "docs search is available" block to `CLAUDE.md` / `AGENTS.md`
-4. Installing the `groupings` skill for Claude Code, Codex, and Cursor
+2. Scaffolding the canonical `docs/` structure (`product/`, `technical/patterns/`, `technical/runbooks/` with overview files) — existing files are never overwritten
+3. Writing the `.mcp.json` entry pointing at the service
+4. Adding `docs/.fat-docs/` to `.gitignore`
+5. Appending a "docs search is available" block to `CLAUDE.md` and/or `AGENTS.md` (each opt-in)
+6. Installing the `groupings` skill for Claude Code, Codex, and Cursor (each opt-in)
 
 Then:
 
@@ -45,34 +47,59 @@ npx fat-docs index
 
 Restart your MCP client and `search_docs` is available.
 
+## Canonical docs structure
+
+fat-docs is opinionated about a base layout every `docs/` folder should have. On `init`, the following files are scaffolded (existing files are never overwritten):
+
+```
+docs/
+├── product/
+│   └── overview.md           # product-level docs: what the thing does, who it's for
+└── technical/
+    ├── overview.md
+    ├── patterns/
+    │   └── overview.md       # code conventions, patterns, and rules
+    └── runbooks/
+        └── overview.md       # operational how-tos (local dev, deploy, debug, onboarding)
+```
+
+Each `overview.md` describes its folder's purpose and serves as a mini-index of the docs within. Agents maintain these as docs are added (per the memory-file instructions).
+
+**Why opinionated?** Generic engineering tooling — the `/dev` command in your agent, onboarding automation, agent-driven code review — benefits from a predictable place to find patterns and runbooks. Anyone landing in the repo should know where to look.
+
+You're free to add other top-level folders (`architecture/`, `business/`, whatever) as needed; fat-docs only cares about the scaffolded ones.
+
 ## How the pieces fit together
 
 ```
-┌─────────────────────────────────────────────────────────────┐
-│  Your project                                               │
-│                                                             │
-│  docs/                                                      │
-│    *.md                       ← your actual docs            │
-│    outline.md                 ← maintained by your agent    │
-│    guide.md                   ← maintained by your agent    │
-│    groupings.md               ← taxonomy (from skill)       │
-│    .fat-docs/docs.db             ← search index (gitignored)   │
-│                                                             │
-│  .mcp.json                    ← points at the service       │
-│  CLAUDE.md / AGENTS.md        ← "you can use search_docs"   │
-│  .claude/skills/groupings/    ← skill for Claude Code       │
-│  .codex/skills/groupings/     ← skill for Codex             │
-│  .cursor/rules/groupings.mdc  ← skill for Cursor            │
-└─────────────────────────────────────────────────────────────┘
+┌───────────────────────────────────────────────────────────────┐
+│  Your project                                                 │
+│                                                               │
+│  docs/                                                        │
+│    outline.md                 ← maintained by your agent      │
+│    guide.md                   ← maintained by your agent      │
+│    groupings.md               ← taxonomy (from skill)         │
+│    product/overview.md        ← scaffolded by `init`          │
+│    technical/overview.md      ← scaffolded by `init`          │
+│    technical/patterns/        ← scaffolded by `init`          │
+│    technical/runbooks/        ← scaffolded by `init`          │
+│    .fat-docs/docs.db          ← search index (gitignored)     │
+│                                                               │
+│  .mcp.json                    ← points at the service         │
+│  CLAUDE.md / AGENTS.md        ← "you can use search_docs"     │
+│  .claude/skills/groupings/    ← skill for Claude Code         │
+│  .codex/skills/groupings/     ← skill for Codex               │
+│  .cursor/rules/groupings.mdc  ← skill for Cursor              │
+└───────────────────────────────────────────────────────────────┘
                         │
                         │ HTTP (X-Docs-Dir header)
                         ▼
-┌─────────────────────────────────────────────────────────────┐
-│  fat-docs background service (one per machine)                  │
-│  - loaded embedding model                                    │
-│  - serves every project concurrently                         │
-│  - logs to ~/Library/Logs/fat-docs.{log,err} (macOS)            │
-└─────────────────────────────────────────────────────────────┘
+┌───────────────────────────────────────────────────────────────┐
+│  fat-docs background service (one per machine)                │
+│  - loaded embedding model                                     │
+│  - serves every project concurrently                          │
+│  - logs to ~/Library/Logs/fat-docs.{log,err} (macOS)          │
+└───────────────────────────────────────────────────────────────┘
 ```
 
 When your agent edits docs, the instructions in `CLAUDE.md` / `AGENTS.md` tell it to keep `outline.md` and `guide.md` up to date and to tag new docs with `groups:` (keys from `groupings.md`). That's how the system stays coherent without you having to maintain it.
@@ -89,7 +116,7 @@ fat-docs restart                     # restart the service
 fat-docs status                      # is it running? which port? uptime?
 fat-docs logs [--follow]             # tail the logs
 fat-docs index [--force]             # build/rebuild the index for the current repo
-fat-docs search <query>              # run a semantic search against the current repo
+fat-docs search <query> [--limit N] [--path-filter PATH] [--tags a,b] [--groups a,b]
 fat-docs serve                       # run the server in the foreground (debugging)
 ```
 
@@ -145,8 +172,8 @@ Per-project (inside your repo):
 - `docs/` — your markdown
 - `docs/.fat-docs/docs.db` — SQLite index (`init` offers to add `docs/.fat-docs/` to `.gitignore`)
 - `.mcp.json` — MCP client config
-- `CLAUDE.md` / `AGENTS.md` — memory-file blocks that teach agents the system
-- `.claude/skills/groupings/SKILL.md`, `.codex/skills/groupings/SKILL.md`, `.cursor/rules/groupings.mdc`
+- `CLAUDE.md` / `AGENTS.md` — memory-file blocks that teach agents the system (each opt-in at `init` time)
+- `.claude/skills/groupings/SKILL.md`, `.codex/skills/groupings/SKILL.md`, `.cursor/rules/groupings.mdc` — groupings skill for each agent (each opt-in at `init` time)
 
 Per-machine:
 - `~/.fat-docs/model-cache/` — downloaded embedding model (~275MB, shared across projects)

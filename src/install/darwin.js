@@ -45,10 +45,10 @@ const bootoutSilent = () => {
   spawnSync('launchctl', ['bootout', GUI_TARGET()], { stdio: 'ignore' });
 };
 
-export const installService = () => {
+export const installService = async () => {
   warnOnInstallIfVolatileNode();
   const plistPath = PLIST_PATH();
-  const serverScript = resolveServerScriptForService();
+  const serverScript = await resolveServerScriptForService();
   mkdirSync(dirname(plistPath), { recursive: true });
 
   writeFileSync(plistPath, renderPlist(serverScript));

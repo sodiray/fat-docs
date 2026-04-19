@@ -45,10 +45,10 @@ const systemctl = (...args) =>
 const systemctlSilent = (...args) =>
   spawnSync('systemctl', ['--user', ...args], { stdio: 'ignore' });
 
-export const installService = () => {
+export const installService = async () => {
   warnOnInstallIfVolatileNode();
   const unitPath = UNIT_PATH();
-  const serverScript = resolveServerScriptForService();
+  const serverScript = await resolveServerScriptForService();
   mkdirSync(dirname(unitPath), { recursive: true });
   writeFileSync(unitPath, renderUnit(serverScript));
 

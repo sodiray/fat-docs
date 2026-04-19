@@ -124,6 +124,30 @@ const installCursorSkill = (repoRoot) => {
   return { path: file, wrote: true };
 };
 
+// ---- Canonical docs structure ----
+const CANONICAL_OVERVIEWS = [
+  'product/overview.md',
+  'technical/overview.md',
+  'technical/patterns/overview.md',
+  'technical/runbooks/overview.md',
+];
+
+const scaffoldDocsStructure = (docsDir) => {
+  const results = [];
+  for (const relPath of CANONICAL_OVERVIEWS) {
+    const targetPath = join(docsDir, relPath);
+    const templatePath = join(TEMPLATE_DIR, 'docs', relPath);
+    if (existsSync(targetPath)) {
+      results.push({ path: targetPath, wrote: false });
+      continue;
+    }
+    mkdirSync(dirname(targetPath), { recursive: true });
+    writeFileSync(targetPath, readFileSync(templatePath, 'utf8'));
+    results.push({ path: targetPath, wrote: true });
+  }
+  return results;
+};
+
 // ---- Interactive init ----
 const isInteractive = () => {
   if (!process.stdin.isTTY) return false;
@@ -204,7 +228,7 @@ export const runInit = async ({ cwd = process.cwd(), yes = false } = {}) => {
       }
     }
   } else {
-    const install = await ask('Install the fat-docs background service (launchd/systemd/schtasks)?');
+    const install = await ask('Install the fat-docs background service?');
     if (install) {
       const details = await installService();
       result.service.installed_now = true;
@@ -221,6 +245,15 @@ export const runInit = async ({ cwd = process.cwd(), yes = false } = {}) => {
     result.wrote.push({ kind: 'docs_dir', path: docsDir });
     say(`Created ${docsDir}`);
   }
+
+  // Scaffold canonical doc structure (always, no prompt — it's detect-and-skip per file)
+  const scaffolded = scaffoldDocsStructure(docsDir);
+  const newlyWritten = scaffolded.filter((entry) => entry.wrote);
+  if (newlyWritten.length > 0) {
+    say('Scaffolded canonical structure:');
+    for (const entry of newlyWritten) say(`  ${entry.path}`);
+  }
+  for (const entry of scaffolded) result.wrote.push({ kind: 'structure', ...entry });
 
   // Step 2: .mcp.json
   const writeMcp = await ask('Write .mcp.json entry for this project?');
@@ -253,7 +286,7 @@ export const runInit = async ({ cwd = process.cwd(), yes = false } = {}) => {
     if (written.wrote) {
       say(`  ${written.mode === 'create' ? 'created' : 'appended to'} ${written.path}`);
     } else {
-      say(`  ${written.path} already has an fat-docs block, skipped`);
+      say(`  ${written.path} already has a fat-docs block, skipped`);
     }
   }
 

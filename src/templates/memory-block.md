@@ -1,10 +1,18 @@
 <!-- docs-search:begin (do not remove this marker) -->
 ## Docs search
 
-This project's `docs/` folder is indexed for semantic search. The MCP tools are exposed under the `docs` server.
+This project's `docs/` folder can be indexed for semantic search. The MCP tools are exposed under the `docs` server.
 
-- Use the `search_docs` MCP tool to find relevant docs by topic. Filter by `path_filter`, `tags`, or `groups` when useful.
+- Use the `search_docs` MCP tool to find relevant docs by topic. Filter by `path_filter`, `tags`, or `groups` when useful. If `search_docs` returns `DOCS_INDEX_MISSING`, the index hasn't been built yet — run `fat-docs index` from the project root, then try again.
 - Before scanning `docs/` manually, check `docs/outline.md` (full index) and `docs/guide.md` (grouped routing) — they're the fastest way to locate the right doc.
+
+### Canonical structure
+
+The `docs/` folder follows a canonical layout — each subfolder's `overview.md` describes its purpose and links to its contents:
+
+- `docs/product/` — product-level documentation
+- `docs/technical/patterns/` — code conventions and patterns
+- `docs/technical/runbooks/` — operational how-tos
 
 ### Maintaining the structure files
 

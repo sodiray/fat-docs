@@ -42,9 +42,9 @@ const schtasks = (...args) =>
 const schtasksSilent = (...args) =>
   spawnSync('schtasks.exe', args, { stdio: 'ignore' });
 
-export const installService = () => {
+export const installService = async () => {
   warnOnInstallIfVolatileNode();
-  const serverScript = resolveServerScriptForService();
+  const serverScript = await resolveServerScriptForService();
   const xml = renderTaskXml(serverScript);
   const xmlPath = join(tmpdir(), `fat-docs-task-${process.pid}.xml`);
   writeFileSync(xmlPath, '\uFEFF' + xml, 'utf16le');

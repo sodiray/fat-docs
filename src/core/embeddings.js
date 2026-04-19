@@ -7,9 +7,38 @@ export const DOCUMENT_PREFIX = 'search_document: ';
 
 let _pipeline = null;
 
-/**
- * Get or initialize the embedding pipeline.
- */
+// Build a progress callback the HF library invokes during model download.
+// Emits human-readable progress lines to stderr. On the server, stderr lands
+// in ~/Library/Logs/fat-docs.err (or the equivalent) so `fat-docs logs` shows
+// the download progress. When running `fat-docs serve` in the foreground, it
+// shows directly in the terminal.
+const createHfProgressCallback = () => {
+  let lastPrint = 0;
+  return (info) => {
+    if (!info || typeof info !== 'object') return;
+    const file = info.file ?? info.name ?? '';
+
+    if (info.status === 'initiate') {
+      const mb = info.total ? ` (~${(info.total / 1024 / 1024).toFixed(0)}MB)` : '';
+      process.stderr.write(`Downloading ${file}${mb}...\n`);
+      return;
+    }
+    if (info.status === 'progress') {
+      const now = Date.now();
+      if (now - lastPrint < 500) return; // throttle to every 500ms
+      lastPrint = now;
+      const pct = Math.floor(info.progress ?? 0);
+      const loaded = ((info.loaded ?? 0) / 1024 / 1024).toFixed(1);
+      const total = ((info.total ?? 0) / 1024 / 1024).toFixed(1);
+      process.stderr.write(`  ${file}: ${pct}% (${loaded}/${total} MB)\n`);
+      return;
+    }
+    if (info.status === 'done') {
+      process.stderr.write(`Downloaded ${file}.\n`);
+    }
+  };
+};
+
 export async function getEmbedder(cacheDir, { log = true } = {}) {
   if (_pipeline) return _pipeline;
 
@@ -17,14 +46,19 @@ export async function getEmbedder(cacheDir, { log = true } = {}) {
   env.allowRemoteModels = true;
 
   if (log) {
-    process.stderr.write(`Loading embedding model (first run downloads ~275MB fp16 variant)...\n`);
+    process.stderr.write(
+      `Loading embedding model ${MODEL_NAME} (first run downloads ~275MB)...\n`
+    );
   }
+
   _pipeline = await pipeline('feature-extraction', MODEL_NAME, {
     dtype: 'fp16',
+    progress_callback: log ? createHfProgressCallback() : undefined,
   });
   _pipeline.tokenizer.model_max_length = 2048;
+
   if (log) {
-    process.stderr.write(`Model loaded.\n`);
+    process.stderr.write(`Embedding model ready.\n`);
   }
   return _pipeline;
 }

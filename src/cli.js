@@ -14,6 +14,7 @@ import {
 } from './install/index.js';
 import { runInit } from './commands/init.js';
 import { callTool, healthCheck, resolveServerUrl } from './commands/client.js';
+import { withProgress } from './commands/progress.js';
 import { repoDocsDir } from './paths.js';
 
 const args = process.argv.slice(2);
@@ -154,10 +155,18 @@ const run = async () => {
   if (command === 'index') {
     const force = hasFlag(argv, '--force');
     const cwd = resolve(consumeFlag(argv, '--cwd', process.cwd()));
-    const result = await callTool({
-      tool: 'index_docs',
-      args: force ? { force: true } : {},
-      docsDir: repoDocsDir(cwd),
+    const docsDir = repoDocsDir(cwd);
+    const result = await withProgress({
+      label: `Indexing ${docsDir}`,
+      hint:
+        'first run downloads the ~275MB embedding model and can take 30s–2min; ' +
+        'later runs are incremental and fast',
+      fn: () =>
+        callTool({
+          tool: 'index_docs',
+          args: force ? { force: true } : {},
+          docsDir,
+        }),
     });
     printJson(result);
     return;

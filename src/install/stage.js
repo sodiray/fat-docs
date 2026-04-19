@@ -1,7 +1,9 @@
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { cp } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { globalStateDir } from '../paths.js';
+import { withProgress } from '../commands/progress.js';
 
 // Warn if the running node binary lives in a version-manager path that can
 // disappear out from under the service (nvm, fnm, volta). The plist/unit
@@ -37,7 +39,7 @@ const isEphemeralLocation = () => {
 // Copy the entire resolved node_modules tree (fat-docs + its deps) to a stable path.
 // We key off `dirname(packageRoot)` which is the node_modules dir that resolved fat-docs,
 // so we get exactly the deps npm/npx chose for this version.
-const stagePackage = () => {
+const stagePackage = async () => {
   const sourcePackageRoot = packageRoot();
   const sourceNodeModules = dirname(sourcePackageRoot);
   const target = stagingDir();
@@ -45,9 +47,14 @@ const stagePackage = () => {
   rmSync(target, { recursive: true, force: true });
   mkdirSync(target, { recursive: true });
 
-  cpSync(sourceNodeModules, join(target, 'node_modules'), {
-    recursive: true,
-    dereference: true,
+  await withProgress({
+    label: 'Staging package dependencies to ~/.fat-docs/package/',
+    hint: 'copies node_modules to a stable path so the service survives npm cache cleanup',
+    fn: () =>
+      cp(sourceNodeModules, join(target, 'node_modules'), {
+        recursive: true,
+        dereference: true,
+      }),
   });
 
   return join(target, 'node_modules', 'fat-docs', 'src', 'server.js');
@@ -56,7 +63,7 @@ const stagePackage = () => {
 // Returns an absolute path to a server.js that will remain valid after the current
 // process exits. For npx-style installs, stages a copy; for global/local installs,
 // the source path is already stable.
-export const resolveServerScriptForService = () => {
+export const resolveServerScriptForService = async () => {
   if (isEphemeralLocation()) {
     return stagePackage();
   }
