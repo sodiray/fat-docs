@@ -1,0 +1,6 @@
+---
+description: Interactively generate docs/groupings.md by clustering the project's docs into sensible groups.
+alwaysApply: false
+---
+
+{{BODY}}

@@ -1,0 +1,17 @@
+[Unit]
+Description=fat-docs — local semantic docs search MCP server
+After=network.target
+
+[Service]
+Type=simple
+ExecStart={{NODE_PATH}} {{SERVER_SCRIPT}}
+Environment=FAT_DOCS_PORT={{PORT}}
+Environment=FAT_DOCS_HOST={{HOST}}
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+Restart=always
+RestartSec=10
+StandardOutput=append:{{LOG_OUT}}
+StandardError=append:{{LOG_ERR}}
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,40 @@
+{
+  "name": "fat-docs",
+  "version": "0.1.0",
+  "description": "Local semantic search over a project's docs/ folder, exposed as an MCP server. Install once, query from any MCP client (Claude Code, Codex, Cursor, ...) across every project you own.",
+  "type": "module",
+  "bin": {
+    "fat-docs": "./src/cli.js"
+  },
+  "files": [
+    "src/",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "mcp",
+    "docs",
+    "semantic-search",
+    "embeddings",
+    "claude",
+    "claude-code",
+    "cursor",
+    "ai",
+    "rag"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/rayepps/fat-docs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@huggingface/transformers": "^3.5.0",
+    "@inquirer/prompts": "^7.10.1",
+    "@modelcontextprotocol/sdk": "^1.17.4",
+    "better-sqlite3": "^11.0.0",
+    "zod": "^3.25.76"
+  }
+}

@@ -1,0 +1,4 @@
+node_modules/
+.fat-docs/
+*.log
+.DS_Store
