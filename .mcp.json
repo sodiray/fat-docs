@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "docs": {
+      "type": "http",
+      "url": "http://127.0.0.1:18800/mcp",
+      "headers": {
+        "X-Docs-Dir": "/Users/rayepps/projects/fat-docs/docs"
+      }
+    }
+  }
+}
