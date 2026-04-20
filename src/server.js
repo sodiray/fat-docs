@@ -63,7 +63,7 @@ const buildMcpServer = () => {
     })),
   }));
 
-  server.setRequestHandler(CallToolRequestSchema, async (request) => {
+  server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
     const tool = tools.get(request.params.name);
     if (!tool) {
       return jsonTextResponse(
@@ -76,8 +76,21 @@ const buildMcpServer = () => {
       );
     }
 
+    const progressToken = extra?._meta?.progressToken;
+    const onProgress = progressToken !== undefined && extra?.sendNotification
+      ? (payload) => extra.sendNotification({
+          method: 'notifications/progress',
+          params: {
+            progressToken,
+            progress: payload.index ?? 0,
+            total: payload.total ?? 0,
+            message: payload.message,
+          },
+        })
+      : undefined;
+
     try {
-      const result = await tool.run(request.params.arguments ?? {});
+      const result = await tool.run(request.params.arguments ?? {}, { onProgress });
       return jsonTextResponse(result);
     } catch (error) {
       return jsonTextResponse(formatToolError(error), true);

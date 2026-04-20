@@ -1,6 +1,6 @@
 {
   "name": "fat-docs",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "Local semantic search over a project's docs/ folder, exposed as an MCP server. Install once, query from any MCP client (Claude Code, Codex, Cursor, ...) across every project you own.",
   "type": "module",
   "bin": {

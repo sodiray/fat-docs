@@ -1,7 +1,7 @@
 import { readFile } from 'fs/promises';
 import { createHash } from 'crypto';
 import { basename, extname, relative } from 'path';
-import { DOCUMENT_PREFIX, embed, getEmbedder } from './embeddings.js';
+import { DOCUMENT_PREFIX, embedBatch, getEmbedder } from './embeddings.js';
 import { createDocIgnoreMatcher, findMarkdownFiles } from './docignore.js';
 import {
   clearAll,
@@ -17,23 +17,38 @@ import {
   replaceDocumentTags,
   upsertIndexedFile,
   upsertDocument,
+  writeSchemaVersion,
 } from './db.js';
 
 const MAX_EMBED_TEXT_LENGTH = 20000;
+const MAX_EMBED_BATCH_SIZE = 32;
 const FRONT_MATTER_PATTERN = /^---\s*\r?\n[\s\S]*?\r?\n---\s*(?:\r?\n|$)/;
 const FRONT_MATTER_CAPTURE_PATTERN = /^---\s*\r?\n([\s\S]*?)\r?\n---\s*(?:\r?\n|$)/;
 const EMPTY_LIST_HASH = hashContent('[]');
 
-export async function runIndex(docsDir, dbPath, cacheDir, { force = false } = {}) {
+const safeProgress = (onProgress, payload) => {
+  if (typeof onProgress !== 'function') return;
+  try {
+    const result = onProgress(payload);
+    if (result && typeof result.catch === 'function') {
+      result.catch(() => {});
+    }
+  } catch {
+    /* never let progress reporting kill indexing */
+  }
+};
+
+export async function runIndex(docsDir, dbPath, cacheDir, { force = false, onProgress } = {}) {
   const ignoreMatcher = createDocIgnoreMatcher(docsDir);
   const markdownFiles = await findMarkdownFiles(docsDir, { ignoreMatcher });
-  const db = openDb(dbPath);
+  const db = openDb(dbPath, { skipSchemaCheck: force });
   const startedAt = Date.now();
   let hiddenCount = 0;
 
   if (force) {
     process.stderr.write('Force rebuild requested. Clearing existing index.\n');
     clearAll(db);
+    writeSchemaVersion(db);
   }
 
   const embedder = await getEmbedder(cacheDir);
@@ -109,6 +124,12 @@ export async function runIndex(docsDir, dbPath, cacheDir, { force = false } = {}
       });
   const skippedCount = force ? 0 : fileEntries.length - filesToIndex.length;
 
+  safeProgress(onProgress, {
+    phase: 'start',
+    total: filesToIndex.length,
+    message: `Indexing ${filesToIndex.length} file(s)`,
+  });
+
   let indexedChunkCount = 0;
   for (let index = 0; index < filesToIndex.length; index++) {
     const { filePath, relativePath, content, contentHash, tags, tagHash, groups, groupHash } = filesToIndex[index];
@@ -117,16 +138,22 @@ export async function runIndex(docsDir, dbPath, cacheDir, { force = false } = {}
 
     deleteDocumentAndChunksByPath(db, relativePath);
 
-    const chunkEmbeddings = [];
+    const embeddable = [];
     for (const chunk of parsed.chunks) {
       const textForEmbedding = buildEmbeddingText(chunk.section, chunk.content);
-      if (!textForEmbedding) {
-        continue;
-      }
+      if (!textForEmbedding) continue;
+      embeddable.push({ chunk, textForEmbedding });
+    }
 
-      const embedding = await embed(embedder, textForEmbedding, {
-        prefix: DOCUMENT_PREFIX,
-      });
+    const embeddings = await embedTexts(
+      embedder,
+      embeddable.map((entry) => entry.textForEmbedding)
+    );
+
+    const chunkEmbeddings = [];
+    for (let i = 0; i < embeddable.length; i++) {
+      const { chunk } = embeddable[i];
+      const embedding = embeddings[i];
 
       insertChunk(db, {
         path: relativePath,
@@ -164,6 +191,15 @@ export async function runIndex(docsDir, dbPath, cacheDir, { force = false } = {}
     process.stderr.write(
       `[${index + 1}/${filesToIndex.length}] indexed ${relativePath} (${parsed.chunks.length} chunks)\n`
     );
+
+    safeProgress(onProgress, {
+      phase: 'file',
+      index: index + 1,
+      total: filesToIndex.length,
+      path: relativePath,
+      chunks: parsed.chunks.length,
+      message: `Indexed ${index + 1}/${filesToIndex.length}: ${relativePath} (${parsed.chunks.length} chunks)`,
+    });
   }
 
   rebuildTagRegistry(db);
@@ -177,6 +213,30 @@ export async function runIndex(docsDir, dbPath, cacheDir, { force = false } = {}
   process.stderr.write(
     `Done. docs=${counts.docs}, chunks=${counts.nodes}, indexed=${filesToIndex.length}, skipped=${skippedCount}, deleted=${deletedCount}, new_chunks=${indexedChunkCount}, ignored_rules=${ignoreMatcher.ruleCount}, hidden=${hiddenCount}, elapsed=${elapsedMs}ms.\n`
   );
+
+  safeProgress(onProgress, {
+    phase: 'done',
+    total: filesToIndex.length,
+    docs: counts.docs,
+    chunks: counts.nodes,
+    elapsedMs,
+    message: `Done: ${counts.docs} docs, ${counts.nodes} chunks, ${elapsedMs}ms`,
+  });
+}
+
+async function embedTexts(embedder, texts) {
+  if (texts.length === 0) return [];
+  if (texts.length <= MAX_EMBED_BATCH_SIZE) {
+    return embedBatch(embedder, texts, { prefix: DOCUMENT_PREFIX });
+  }
+
+  const results = [];
+  for (let start = 0; start < texts.length; start += MAX_EMBED_BATCH_SIZE) {
+    const slice = texts.slice(start, start + MAX_EMBED_BATCH_SIZE);
+    const vectors = await embedBatch(embedder, slice, { prefix: DOCUMENT_PREFIX });
+    for (const vector of vectors) results.push(vector);
+  }
+  return results;
 }
 
 function chunkMarkdown(content, fallbackTitle) {

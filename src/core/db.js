@@ -6,10 +6,10 @@ import { normalizeFilterPaths } from './filters.js';
 const SCHEMA_VERSION_KEY = 'schema_version';
 // Independent of the package version. Only bump when tables, columns, or
 // indexes actually change — never for package releases without schema changes.
-const DOCS_DB_SCHEMA_VERSION = 'v1';
+const DOCS_DB_SCHEMA_VERSION = 'v2';
 const SCHEMA_MISMATCH_CODE = 'DOCS_DB_SCHEMA_MISMATCH';
 
-export function openDb(dbPath) {
+export function openDb(dbPath, { skipSchemaCheck = false } = {}) {
   mkdirSync(dirname(dbPath), { recursive: true });
   const db = new Database(dbPath);
   db.pragma('journal_mode = WAL');
@@ -84,9 +84,18 @@ export function openDb(dbPath) {
 
   dropLegacyTables(db);
   ensureIndexedFilesColumns(db);
-  ensureSchemaVersion(db);
+  if (!skipSchemaCheck) {
+    ensureSchemaVersion(db);
+  }
 
   return db;
+}
+
+export function writeSchemaVersion(db) {
+  db.prepare(
+    `INSERT INTO index_metadata (key, value) VALUES (?, ?)
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value`
+  ).run(SCHEMA_VERSION_KEY, DOCS_DB_SCHEMA_VERSION);
 }
 
 export function clearAll(db) {

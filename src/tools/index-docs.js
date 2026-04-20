@@ -85,7 +85,7 @@ export const indexDocsTool = {
     },
     additionalProperties: false,
   },
-  run: async (args) => {
+  run: async (args, { onProgress } = {}) => {
     const force = Boolean(args?.force);
     const { docsDir, dbPath, lockPath, modelCacheDir, stateDir } = resolveDocsPaths();
 
@@ -103,7 +103,7 @@ export const indexDocsTool = {
     const startedAt = Date.now();
     try {
       try {
-        await runIndex(docsDir, dbPath, modelCacheDir, { force });
+        await runIndex(docsDir, dbPath, modelCacheDir, { force, onProgress });
       } catch (error) {
         if (error?.code === 'DOCS_DB_SCHEMA_MISMATCH') {
           throw createToolError(

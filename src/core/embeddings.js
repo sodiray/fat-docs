@@ -5,6 +5,8 @@ const MODEL_NAME = 'nomic-ai/nomic-embed-text-v1.5';
 export const SEARCH_PREFIX = 'search_query: ';
 export const DOCUMENT_PREFIX = 'search_document: ';
 
+const DEFAULT_DTYPE = 'q8';
+
 let _pipeline = null;
 
 // Build a progress callback the HF library invokes during model download.
@@ -45,14 +47,16 @@ export async function getEmbedder(cacheDir, { log = true } = {}) {
   env.cacheDir = cacheDir;
   env.allowRemoteModels = true;
 
+  const dtype = process.env.FAT_DOCS_EMBED_DTYPE || DEFAULT_DTYPE;
+
   if (log) {
     process.stderr.write(
-      `Loading embedding model ${MODEL_NAME} (first run downloads ~275MB)...\n`
+      `Loading embedding model ${MODEL_NAME} (dtype=${dtype}; first run downloads the weights)...\n`
     );
   }
 
   _pipeline = await pipeline('feature-extraction', MODEL_NAME, {
-    dtype: 'fp16',
+    dtype,
     progress_callback: log ? createHfProgressCallback() : undefined,
   });
   _pipeline.tokenizer.model_max_length = 2048;
@@ -69,4 +73,30 @@ export async function getEmbedder(cacheDir, { log = true } = {}) {
 export async function embed(embedder, text, { prefix = '' } = {}) {
   const output = await embedder(prefix + text, { pooling: 'mean', normalize: true });
   return Array.from(output.data);
+}
+
+/**
+ * Embed multiple texts in a single batched forward pass. Returns one vector per
+ * input, preserving order. Empty input returns [].
+ */
+export async function embedBatch(embedder, texts, { prefix = '' } = {}) {
+  if (!Array.isArray(texts) || texts.length === 0) return [];
+
+  const prefixed = prefix ? texts.map((text) => prefix + text) : texts;
+  const output = await embedder(prefixed, { pooling: 'mean', normalize: true });
+
+  const [batch, dim] = output.dims;
+  if (batch !== texts.length) {
+    throw new Error(
+      `embedBatch: expected batch=${texts.length}, got ${batch} (dims=${JSON.stringify(output.dims)})`
+    );
+  }
+
+  const flat = output.data;
+  const vectors = [];
+  for (let row = 0; row < batch; row++) {
+    const start = row * dim;
+    vectors.push(Array.from(flat.subarray(start, start + dim)));
+  }
+  return vectors;
 }
