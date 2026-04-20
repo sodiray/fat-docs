@@ -4,6 +4,13 @@ import { join, matchesGlob, relative } from 'node:path';
 
 export const DOCIGNORE_FILENAME = '.docignore';
 
+const MARKDOWN_EXTENSIONS = ['.md', '.mdx'];
+
+const hasMarkdownExtension = (name) => {
+  const lower = name.toLowerCase();
+  return MARKDOWN_EXTENSIONS.some((ext) => lower.endsWith(ext));
+};
+
 export function createDocIgnoreMatcher(docsDir) {
   const ignoreFilePath = join(docsDir, DOCIGNORE_FILENAME);
   const rules = existsSync(ignoreFilePath)
@@ -33,7 +40,7 @@ export async function findMarkdownFiles(docsDir, { ignoreMatcher = null } = {}) 
         continue;
       }
 
-      if (!entry.isFile() || !entry.name.toLowerCase().endsWith('.md')) {
+      if (!entry.isFile() || !hasMarkdownExtension(entry.name)) {
         continue;
       }
 
@@ -66,7 +73,7 @@ export function findMarkdownFilesSync(docsDir, { ignoreMatcher = null } = {}) {
         continue;
       }
 
-      if (!entry.isFile() || !entry.name.toLowerCase().endsWith('.md')) {
+      if (!entry.isFile() || !hasMarkdownExtension(entry.name)) {
         continue;
       }
 
